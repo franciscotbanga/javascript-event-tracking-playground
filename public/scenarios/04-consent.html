@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>04. LGPD consent · pixel playground</title>
+  <link rel="stylesheet" href="/shared.css" />
+  <script src="/shared.js"></script>
+  <style>
+    .consent-banner {
+      background: #1A1A1A;
+      color: #E5E3DD;
+      padding: 14px 18px;
+      display: none;
+      align-items: center; justify-content: space-between;
+      gap: 14px;
+      font-size: 12.5px;
+    }
+    .consent-banner.shown { display: flex; }
+    .consent-banner .actions button {
+      background: #E5E3DD; color: #1A1A1A;
+      border: none; padding: 6px 14px;
+      font: inherit; font-weight: 600;
+      cursor: pointer;
+      margin-left: 6px;
+    }
+    .consent-banner .actions button.secondary {
+      background: transparent; color: #E5E3DD;
+      border: 1px solid #555;
+    }
+    .status {
+      display: inline-block;
+      padding: 2px 7px;
+      font-size: 11px;
+      font-family: ui-monospace, monospace;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+    .status.consent-granted { background: #ECFDF3; color: #166534; }
+    .status.consent-denied  { background: #FEF2F2; color: #991B1B; }
+    .status.consent-pending { background: #FEF6E7; color: #92400E; }
+  </style>
+</head>
+<body>
+  <header class="global">
+    <span class="name">
+      <span class="scenario-num">04</span>
+      <span>lgpd consent gating</span>
+    </span>
+    <span class="tag"><a href="/">← all scenarios</a></span>
+  </header>
+  <div class="title-bar">
+    <h1>LGPD cookie consent gating</h1>
+    <div class="subtitle">Brazil's LGPD (and GDPR for EU users) requires explicit consent before tracking. The pixel must NOT fire until the user accepts. Most consent banner libraries expose a callback or storage value you check before loading the pixel.</div>
+  </div>
+
+  <div class="consent-banner" id="consent-banner">
+    <span>Este site usa cookies para melhorar sua experiência e medir o desempenho de campanhas. Aceita?</span>
+    <div class="actions">
+      <button class="secondary" id="consent-deny">Recusar</button>
+      <button id="consent-accept">Aceitar todos</button>
+    </div>
+  </div>
+
+  <main class="scenario">
+    <section class="col">
+      <h2>The fix (consent-gated pixel load)</h2>
+      <pre class="code"><span class="c">// Wait for consent BEFORE calling ttq.load()</span>
+<span class="k">function</span> loadTikTokPixel() {
+  !<span class="k">function</span>(w,d,t){...}(window,document,<span class="s">'ttq'</span>);
+  ttq.load(<span class="s">'YOUR_PIXEL_ID'</span>);
+  ttq.page();
+}
+
+<span class="c">// Check stored consent first</span>
+<span class="k">if</span> (localStorage.getItem(<span class="s">'consent.marketing'</span>) === <span class="s">'granted'</span>) {
+  loadTikTokPixel();
+}
+
+<span class="c">// Otherwise wait for the banner callback</span>
+window.addEventListener(<span class="s">'consent-changed'</span>, (e) =&gt; {
+  <span class="k">if</span> (e.detail.marketing === <span class="s">'granted'</span>) {
+    loadTikTokPixel();
+    localStorage.setItem(<span class="s">'consent.marketing'</span>, <span class="s">'granted'</span>);
+  }
+});</pre>
+
+      <div class="note">
+        <span class="label">Real CMP libraries:</span>
+        OneTrust, CookieYes, Cookiebot, and the LGPD-focused options like Cookieconsentbr
+        all expose a callback like the above. Don't try to gate by checking the URL or
+        a non-cookie heuristic — those break for repeat visitors.
+      </div>
+
+      <div class="note" style="background: #FEF2F2; border-color: #F2C4C4; color: #991B1B;">
+        <span class="label">What goes wrong:</span>
+        Pixel snippet placed unconditionally in &lt;head&gt; means it fires for users who
+        haven't consented (or actively denied). LGPD violation. ANPD complaint risk.
+        Plus: data quality drops because non-consenting users fire empty PII.
+      </div>
+    </section>
+
+    <section class="col">
+      <h2>Try it</h2>
+      <p style="margin-top:0; font-size: 12.5px; color: var(--text-muted);">
+        Banner state: <span class="status consent-pending" id="consent-status">PENDING</span>
+      </p>
+      <div>
+        <button class="fire" id="b-show-banner">Show consent banner</button>
+        <button class="fire" id="b-fire-event">Fire ViewContent event</button>
+        <button class="fire secondary" id="b-reset">Reset (clear consent)</button>
+        <button class="fire secondary" id="b-clear">Clear console</button>
+      </div>
+
+      <h2 style="margin-top:18px">Console</h2>
+      <div id="console"></div>
+    </section>
+  </main>
+
+  <footer class="global">
+    <span class="nav-prev"><a href="/scenarios/03-spa">← Previous: 03 SPA</a></span>
+    <span class="nav-next"><a href="/scenarios/05-multi-pixel">Next: 05 multi-pixel →</a></span>
+  </footer>
+
+  <script>
+    const cons = makeConsole(document.getElementById('console'));
+    PixelStub.onCall(cons.log);
+
+    let consentStatus = 'pending';   // pending | granted | denied
+    let pixelLoaded = false;
+    const $status = document.getElementById('consent-status');
+    const $banner = document.getElementById('consent-banner');
+
+    function updateStatusBadge() {
+      $status.textContent = consentStatus.toUpperCase();
+      $status.className = 'status consent-' + consentStatus;
+    }
+
+    function loadPixel() {
+      if (pixelLoaded) return;
+      PixelStub.install('consent-gated');
+      ttq.load('PIXEL_DEMO_CONSENT');
+      ttq.page();
+      pixelLoaded = true;
+    }
+
+    document.getElementById('b-show-banner').addEventListener('click', () => {
+      $banner.classList.add('shown');
+      cons.log({ kind: 'info', message: 'Consent banner shown to user. Pixel NOT yet loaded.' });
+    });
+    document.getElementById('consent-accept').addEventListener('click', () => {
+      consentStatus = 'granted';
+      updateStatusBadge();
+      $banner.classList.remove('shown');
+      cons.log({ kind: 'info', message: 'User accepted consent. Loading pixel now (LGPD-compliant).' });
+      loadPixel();
+    });
+    document.getElementById('consent-deny').addEventListener('click', () => {
+      consentStatus = 'denied';
+      updateStatusBadge();
+      $banner.classList.remove('shown');
+      cons.log({ kind: 'info', message: 'User denied consent. Pixel will NOT load. No tracking for this user.' });
+    });
+    document.getElementById('b-fire-event').addEventListener('click', () => {
+      if (consentStatus === 'pending') {
+        cons.log({ kind: 'err', message: 'Tried to fire event but pixel was never loaded — consent still pending. (Bad install would have fired anyway = LGPD violation)' });
+        return;
+      }
+      if (consentStatus === 'denied') {
+        cons.log({ kind: 'warn', message: 'Tried to fire event but user denied consent. We respect that and skip the call.' });
+        return;
+      }
+      // Pixel is loaded, consent granted, fire away
+      ttq.track('ViewContent', {
+        contents: [{ content_id: 'antifouling-1l', content_type: 'product' }],
+        value: 89.90,
+        currency: 'BRL',
+      });
+    });
+    document.getElementById('b-reset').addEventListener('click', () => {
+      consentStatus = 'pending';
+      pixelLoaded = false;
+      window.ttq = undefined;
+      $banner.classList.remove('shown');
+      updateStatusBadge();
+      cons.log({ kind: 'info', message: 'State reset. No pixel loaded, consent pending.' });
+    });
+    document.getElementById('b-clear').addEventListener('click', cons.clear);
+
+    updateStatusBadge();
+    cons.log({ kind: 'info', message: 'Page loaded. Pixel is NOT loaded yet — waiting for user consent.' });
+  </script>
+</body>
+</html>

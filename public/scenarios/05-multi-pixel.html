@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>05. Multi-pixel collision · pixel playground</title>
+  <link rel="stylesheet" href="/shared.css" />
+  <script src="/shared.js"></script>
+  <style>
+    .pixel-list {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+      margin-bottom: 14px;
+    }
+    .pixel-card {
+      border: 1px solid var(--border-strong);
+      padding: 10px 12px;
+      background: var(--surface);
+    }
+    .pixel-card.installed {
+      border-color: var(--accent);
+      background: #FEF6F2;
+    }
+    .pixel-card .pid {
+      font-family: ui-monospace, monospace;
+      font-size: 12px;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+    .pixel-card .source {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+    .pixel-card .toggle {
+      margin-top: 6px;
+      font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+  <header class="global">
+    <span class="name">
+      <span class="scenario-num">05</span>
+      <span>multi-pixel collision</span>
+    </span>
+    <span class="tag"><a href="/">← all scenarios</a></span>
+  </header>
+  <div class="title-bar">
+    <h1>Multi-pixel collision</h1>
+    <div class="subtitle">Two TikTok pixels accidentally installed at the same time. Every event fires twice. Every conversion is double-counted. Source of half the dedup tickets — and the hardest to detect because everything "looks installed correctly."</div>
+  </div>
+
+  <main class="scenario">
+    <section class="col">
+      <h2>How this happens (real-world)</h2>
+      <pre class="code"><span class="c">// Scenario A: Shopify auto-installs the TikTok app pixel</span>
+<span class="c">// (advertiser doesn't know the app does this)</span>
+
+<span class="c">// Scenario B: developer ALSO pastes the snippet manually in theme.liquid</span>
+&lt;script&gt;
+ttq.load(<span class="s">'PIXEL_FROM_SHOPIFY_APP'</span>);  <span class="c">// auto-installed</span>
+ttq.load(<span class="s">'PIXEL_PASTED_BY_DEV'</span>);     <span class="c">// manual install</span>
+ttq.page();   <span class="c">// fires for BOTH pixels</span>
+&lt;/script&gt;
+
+<span class="c">// Now every event fires twice. Both pixels show double the conversions.</span>
+<span class="c">// Advertiser sees 2x reported revenue, panics, opens a ticket.</span></pre>
+
+      <h2>How to detect it</h2>
+      <pre class="code"><span class="c">// In browser DevTools console:</span>
+ttq.<span class="c">// look for multiple loaded pixel IDs</span>
+
+<span class="c">// Or use TikTok Pixel Helper extension. It shows ALL pixels firing on the page.</span>
+
+<span class="c">// SQL query (from tps-sql-diagnostic-queries):
+//   SELECT pixel_id, COUNT(*) FROM pixel_events
+//   WHERE event_id = 'X' GROUP BY pixel_id;
+//
+// If two pixels share the same event_id, dedup is partial protection but
+// reporting is still split between them.</span></pre>
+
+      <div class="note">
+        <span class="label">Common ticket:</span>
+        "TikTok shows double my actual revenue." 80% of the time it's a Shopify
+        app pixel + manual install collision. Other 20%: GTM container has the pixel
+        AND there's a manual snippet in the theme.
+      </div>
+
+      <div class="note" style="background: #FEF2F2; border-color: #F2C4C4; color: #991B1B;">
+        <span class="label">Fix:</span>
+        Pick ONE source of truth. Either keep the Shopify app and remove the manual
+        snippet, OR uninstall the Shopify app and keep the snippet. Document which one
+        is the source of truth in your install runbook.
+      </div>
+    </section>
+
+    <section class="col">
+      <h2>Try it</h2>
+      <p style="margin-top:0; font-size: 12.5px; color: var(--text-muted);">
+        Toggle pixels on/off, then fire events. Watch the console for duplicate calls.
+      </p>
+
+      <div class="pixel-list">
+        <div class="pixel-card" id="card-1">
+          <div class="pid">PIXEL_SHOPIFY_APP</div>
+          <div class="source">Auto-installed by Shopify TikTok app</div>
+          <div class="toggle">
+            <label><input type="checkbox" id="pix-1"> Installed</label>
+          </div>
+        </div>
+        <div class="pixel-card" id="card-2">
+          <div class="pid">PIXEL_MANUAL_DEV</div>
+          <div class="source">Manually pasted in theme.liquid</div>
+          <div class="toggle">
+            <label><input type="checkbox" id="pix-2"> Installed</label>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <button class="fire" id="b-fire-purchase">Fire CompletePayment</button>
+        <button class="fire secondary" id="b-clear">Clear console</button>
+      </div>
+
+      <h2 style="margin-top:18px">Console</h2>
+      <div id="console"></div>
+    </section>
+  </main>
+
+  <footer class="global">
+    <span class="nav-prev"><a href="/scenarios/04-consent">← Previous: 04 LGPD</a></span>
+    <span class="nav-next"><a href="/scenarios/06-pii-hashing">Next: 06 PII hashing →</a></span>
+  </footer>
+
+  <script>
+    const cons = makeConsole(document.getElementById('console'));
+
+    // Two independent pixel "instances" — each has its own state
+    const pixels = {
+      'PIXEL_SHOPIFY_APP': { installed: false, label: 'shopify-app' },
+      'PIXEL_MANUAL_DEV': { installed: false, label: 'manual-dev' },
+    };
+
+    function bind(checkboxId, cardId, pid) {
+      document.getElementById(checkboxId).addEventListener('change', (e) => {
+        pixels[pid].installed = e.target.checked;
+        document.getElementById(cardId).classList.toggle('installed', e.target.checked);
+        if (e.target.checked) {
+          cons.log({ kind: 'info', message: `${pid} installed (label: ${pixels[pid].label})` });
+        } else {
+          cons.log({ kind: 'info', message: `${pid} removed` });
+        }
+      });
+    }
+    bind('pix-1', 'card-1', 'PIXEL_SHOPIFY_APP');
+    bind('pix-2', 'card-2', 'PIXEL_MANUAL_DEV');
+
+    document.getElementById('b-fire-purchase').addEventListener('click', () => {
+      const installedPixels = Object.entries(pixels).filter(([_, p]) => p.installed);
+      if (installedPixels.length === 0) {
+        cons.log({ kind: 'warn', message: 'No pixels installed. Nothing fires. Toggle one or both above.' });
+        return;
+      }
+      const eventId = 'order_' + (1040 + Math.floor(Math.random() * 100));
+      installedPixels.forEach(([pid, p]) => {
+        // Each installed pixel logs its own track call — same event, different pixels
+        cons.log({
+          kind: 'track',
+          eventName: 'CompletePayment',
+          properties: {
+            value: 179.80,
+            currency: 'BRL',
+            event_id: eventId,
+            contents: [{ content_id: 'antifouling-1l', content_type: 'product' }],
+          },
+          source: p.label,
+          pixelId: pid,
+        });
+      });
+      if (installedPixels.length > 1) {
+        cons.log({ kind: 'err', message: `${installedPixels.length} pixels fired the SAME event_id "${eventId}". Reported revenue will be ${installedPixels.length}x actual.` });
+      }
+    });
+
+    document.getElementById('b-clear').addEventListener('click', cons.clear);
+    cons.log({ kind: 'info', message: 'No pixels installed yet. Use the checkboxes above.' });
+  </script>
+</body>
+</html>

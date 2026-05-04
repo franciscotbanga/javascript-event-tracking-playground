@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>01. Vanilla install · pixel playground</title>
+  <link rel="stylesheet" href="/shared.css" />
+  <script src="/shared.js"></script>
+</head>
+<body>
+  <header class="global">
+    <span class="name">
+      <span class="scenario-num">01</span>
+      <span>vanilla install</span>
+    </span>
+    <span class="tag"><a href="/">← all scenarios</a></span>
+  </header>
+  <div class="title-bar">
+    <h1>Vanilla install</h1>
+    <div class="subtitle">The baseline correct way. Pixel snippet in &lt;head&gt;, page() fires automatically on load, then track standard events on user actions.</div>
+  </div>
+
+  <main class="scenario">
+    <section class="col">
+      <h2>Install code (in &lt;head&gt;)</h2>
+      <pre class="code"><span class="c">&lt;!-- Place this snippet in the &lt;head&gt; of every page on your site --&gt;</span>
+&lt;script&gt;
+<span class="c">// TikTok's loader (real version uses analytics.tiktok.com/i18n/pixel/events.js)</span>
+!<span class="k">function</span>(w,d,t){
+  <span class="c">// ...real loader code omitted...</span>
+}(window,document,<span class="s">'ttq'</span>);
+
+ttq.load(<span class="s">'YOUR_PIXEL_ID'</span>);   <span class="c">// initialize</span>
+ttq.page();                  <span class="c">// fire PageView automatically</span>
+&lt;/script&gt;</pre>
+
+      <h2>Fire user-action events</h2>
+      <pre class="code"><span class="c">// On product page load:</span>
+ttq.track(<span class="s">'ViewContent'</span>, {
+  contents: [{ content_id: <span class="s">'antifouling-1l'</span>, content_type: <span class="s">'product'</span> }],
+  value: <span class="s">89.90</span>,
+  currency: <span class="s">'BRL'</span>
+});
+
+<span class="c">// On Add-to-cart click:</span>
+ttq.track(<span class="s">'AddToCart'</span>, { ... });
+
+<span class="c">// On purchase confirmation:</span>
+ttq.track(<span class="s">'CompletePayment'</span>, {
+  contents: [{ content_id: <span class="s">'antifouling-1l'</span>, content_type: <span class="s">'product'</span> }],
+  value: <span class="s">89.90</span>,
+  currency: <span class="s">'BRL'</span>,
+  event_id: <span class="s">'order_1042'</span>   <span class="c">// match this with server-side for dedup</span>
+});</pre>
+
+      <div class="note">
+        <span class="label">Note:</span>
+        Putting it in &lt;body&gt; or worse, only on the checkout page is the most common
+        install bug. PageView and ViewContent will be missing from your funnel and
+        retargeting audiences will be empty.
+      </div>
+    </section>
+
+    <section class="col">
+      <h2>Try it</h2>
+      <p style="margin-top:0; font-size: 12.5px; color: var(--text-muted);">
+        Click a button to simulate the corresponding user action. Each one calls the
+        stubbed <code>ttq.track()</code> with realistic Brazilian product data.
+      </p>
+      <div>
+        <button class="fire" id="b-view">Fire ViewContent</button>
+        <button class="fire" id="b-atc">Fire AddToCart</button>
+        <button class="fire" id="b-purchase">Fire CompletePayment</button>
+        <button class="fire secondary" id="b-clear">Clear console</button>
+      </div>
+      <h2 style="margin-top:18px">Console</h2>
+      <div id="console"></div>
+    </section>
+  </main>
+
+  <footer class="global">
+    <span class="nav-prev">— first scenario</span>
+    <span class="nav-next"><a href="/scenarios/02-gtm">Next: 02 GTM install →</a></span>
+  </footer>
+
+  <script>
+    PixelStub.install('vanilla');
+    const $cons = document.getElementById('console');
+    const cons = makeConsole($cons);
+    PixelStub.onCall(cons.log);
+
+    // Auto-fire pixel load + page() on page load (mimics what putting the
+    // snippet in <head> does)
+    ttq.load('PIXEL_DEMO_VANILLA');
+    ttq.page();
+
+    document.getElementById('b-view').addEventListener('click', () => {
+      ttq.track('ViewContent', {
+        contents: [{ content_id: 'antifouling-paint-1l', content_type: 'product', content_name: 'Antifouling Paint 1L' }],
+        value: 89.90,
+        currency: 'BRL',
+      });
+    });
+    document.getElementById('b-atc').addEventListener('click', () => {
+      ttq.track('AddToCart', {
+        contents: [{ content_id: 'antifouling-paint-1l', content_type: 'product', quantity: 2, price: 89.90 }],
+        value: 179.80,
+        currency: 'BRL',
+      });
+    });
+    document.getElementById('b-purchase').addEventListener('click', () => {
+      ttq.track('CompletePayment', {
+        contents: [{ content_id: 'antifouling-paint-1l', content_type: 'product', quantity: 2 }],
+        value: 179.80,
+        currency: 'BRL',
+        event_id: 'shopify_order_' + (1040 + Math.floor(Math.random() * 100)),
+      });
+    });
+    document.getElementById('b-clear').addEventListener('click', cons.clear);
+  </script>
+</body>
+</html>

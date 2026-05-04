@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>javascript-event-tracking-playground</title>
+  <link rel="stylesheet" href="/shared.css" />
+  <style>
+    .scenario-list {
+      max-width: 880px;
+      margin: 0 auto;
+      padding: 30px 24px;
+    }
+    .scenario-list h1 {
+      font-size: 22px;
+      margin: 0 0 4px 0;
+      letter-spacing: -0.01em;
+    }
+    .scenario-list .lede {
+      color: var(--text-muted);
+      font-size: 13.5px;
+      margin: 0 0 28px 0;
+      line-height: 1.6;
+    }
+    .scenario {
+      display: grid;
+      grid-template-columns: 60px 1fr auto;
+      gap: 16px;
+      align-items: center;
+      padding: 14px 18px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      margin-bottom: 8px;
+      text-decoration: none;
+      color: inherit;
+      transition: border-color 0.1s;
+    }
+    .scenario:hover {
+      border-color: var(--accent);
+    }
+    .scenario .num {
+      font-family: ui-monospace, monospace;
+      font-size: 28px;
+      font-weight: 700;
+      color: var(--accent);
+      line-height: 1;
+      letter-spacing: -0.02em;
+    }
+    .scenario .body .label {
+      font-weight: 700;
+      font-size: 14px;
+      margin-bottom: 2px;
+    }
+    .scenario .body .desc {
+      color: var(--text-muted);
+      font-size: 12.5px;
+    }
+    .scenario .arrow {
+      color: var(--text-muted);
+      font-family: ui-monospace, monospace;
+      font-size: 18px;
+    }
+    .scenario:hover .arrow {
+      color: var(--accent);
+    }
+  </style>
+</head>
+<body>
+  <header class="global">
+    <span class="name">javascript-event-tracking-playground</span>
+    <span class="tag">v0.1 · pixel install scenarios</span>
+  </header>
+
+  <div class="scenario-list">
+    <h1>Pixel install scenarios</h1>
+    <p class="lede">
+      Six self-contained pages, one per pattern that comes up during implementation calls
+      with Brazilian advertisers. Each shows the install code, lets you fire test events,
+      and notes what goes wrong if you do it the bad way. The pixel calls go to a stub
+      that logs to a console panel (so the page works without a real TikTok pixel).
+    </p>
+
+    <a class="scenario" href="/scenarios/01-vanilla">
+      <div class="num">01</div>
+      <div class="body">
+        <div class="label">Vanilla install</div>
+        <div class="desc">Baseline correct install in &lt;head&gt;. Where the pixel goes, what fires automatically.</div>
+      </div>
+      <div class="arrow">→</div>
+    </a>
+    <a class="scenario" href="/scenarios/02-gtm">
+      <div class="num">02</div>
+      <div class="body">
+        <div class="label">Google Tag Manager install</div>
+        <div class="desc">Pixel triggered through GTM with dataLayer. Common for any team that centralizes tags.</div>
+      </div>
+      <div class="arrow">→</div>
+    </a>
+    <a class="scenario" href="/scenarios/03-spa">
+      <div class="num">03</div>
+      <div class="body">
+        <div class="label">Single-page app routing</div>
+        <div class="desc">React/Vue/Next: route changes don't fire PageView automatically. You have to call ttq.page() yourself.</div>
+      </div>
+      <div class="arrow">→</div>
+    </a>
+    <a class="scenario" href="/scenarios/04-consent">
+      <div class="num">04</div>
+      <div class="body">
+        <div class="label">LGPD cookie consent gating</div>
+        <div class="desc">Brazilian privacy law: pixel cannot fire before user consents. Pre-consent vs post-consent in action.</div>
+      </div>
+      <div class="arrow">→</div>
+    </a>
+    <a class="scenario" href="/scenarios/05-multi-pixel">
+      <div class="num">05</div>
+      <div class="body">
+        <div class="label">Multi-pixel collision</div>
+        <div class="desc">Two TikTok pixels accidentally installed at once. Every event sent twice. Source of half the dedup tickets.</div>
+      </div>
+      <div class="arrow">→</div>
+    </a>
+    <a class="scenario" href="/scenarios/06-pii-hashing">
+      <div class="num">06</div>
+      <div class="body">
+        <div class="label">Hashed PII via pixel</div>
+        <div class="desc">Sending email and phone with the pixel — hashed with SHA-256 in the browser. Improves match rate.</div>
+      </div>
+      <div class="arrow">→</div>
+    </a>
+  </div>
+
+  <footer class="global">
+    <span>Pairs with events-api-diagnostics-server. No real pixel needed — calls go to a stub.</span>
+    <span><a href="https://github.com/franciscotbanga" target="_blank">github.com/franciscotbanga</a></span>
+  </footer>
+</body>
+</html>

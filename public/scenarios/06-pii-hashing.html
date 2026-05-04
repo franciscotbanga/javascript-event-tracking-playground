@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>06. Hashed PII via pixel · pixel playground</title>
+  <link rel="stylesheet" href="/shared.css" />
+  <script src="/shared.js"></script>
+</head>
+<body>
+  <header class="global">
+    <span class="name">
+      <span class="scenario-num">06</span>
+      <span>hashed pii via pixel</span>
+    </span>
+    <span class="tag"><a href="/">← all scenarios</a></span>
+  </header>
+  <div class="title-bar">
+    <h1>Hashed PII via the pixel</h1>
+    <div class="subtitle">Sending hashed email and phone with the pixel call lifts match rate substantially. Has to be SHA-256, on normalized values (trim + lowercase email, digits-only phone), done in the browser before the pixel call. Same gotcha most integrations get wrong.</div>
+  </div>
+
+  <main class="scenario">
+    <section class="col">
+      <h2>The fix (browser-side hashing)</h2>
+      <pre class="code"><span class="c">// Normalize, then hash with SubtleCrypto (browser built-in)</span>
+<span class="k">async function</span> sha256(input) {
+  <span class="k">const</span> buf = <span class="k">await</span> crypto.subtle.digest(
+    <span class="s">'SHA-256'</span>, <span class="k">new</span> TextEncoder().encode(input)
+  );
+  <span class="k">return</span> Array.from(<span class="k">new</span> Uint8Array(buf))
+    .map(b =&gt; b.toString(<span class="s">16</span>).padStart(<span class="s">2</span>, <span class="s">'0'</span>))
+    .join(<span class="s">''</span>);
+}
+
+<span class="c">// On checkout completion, pass user identity to the pixel</span>
+<span class="k">async function</span> trackPurchase(email, phone, orderTotal) {
+  <span class="k">const</span> emailHash = <span class="k">await</span> sha256(email.trim().toLowerCase());
+  <span class="k">const</span> phoneHash = <span class="k">await</span> sha256(phone.replace(/\D/g, <span class="s">''</span>));
+
+  ttq.identify({ email: emailHash, phone_number: phoneHash });
+  ttq.track(<span class="s">'CompletePayment'</span>, {
+    value: orderTotal,
+    currency: <span class="s">'BRL'</span>,
+    contents: [...]
+  });
+}</pre>
+
+      <div class="note">
+        <span class="label">Why this matters:</span>
+        Match rate goes from roughly 30% (no PII) to 60-70% (email + phone hashed
+        correctly). Higher match rate = better attribution = more accurate ROAS = the
+        algorithm finds your audience faster.
+      </div>
+
+      <div class="note" style="background: #FEF2F2; border-color: #F2C4C4; color: #991B1B;">
+        <span class="label">What goes wrong:</span>
+        <strong>Sending raw values</strong> ("carlos@example.com" instead of the hash):
+        TikTok rejects + GDPR/LGPD violation.<br>
+        <strong>Forgetting to normalize</strong>: hash of "Carlos@Example.com" ≠ hash of
+        "carlos@example.com" → no match across sources.<br>
+        <strong>Hashing on the server then sending raw to pixel</strong>: classic mismatch
+        causing low dedup rate.
+      </div>
+    </section>
+
+    <section class="col">
+      <h2>Try it</h2>
+      <p style="margin-top:0; font-size: 12.5px; color: var(--text-muted);">
+        Enter values, see the normalized form and the SHA-256 hash side by side.
+        Then fire the pixel call.
+      </p>
+      <div class="controls">
+        <label>Email (will be lowercased + trimmed)</label>
+        <input type="email" id="email-in" value="  Carlos.Silva@Exemplo.com.BR  " />
+
+        <label>Phone (digits only, will strip everything else)</label>
+        <input type="tel" id="phone-in" value="+55 11 99876-5432" />
+
+        <label>Order total (BRL)</label>
+        <input type="text" id="total-in" value="89.90" />
+      </div>
+
+      <div style="margin: 10px 0;">
+        <button class="fire" id="b-fire">Hash + fire CompletePayment</button>
+        <button class="fire secondary" id="b-clear">Clear console</button>
+      </div>
+
+      <h2 style="margin-top:18px">Console</h2>
+      <div id="console"></div>
+    </section>
+  </main>
+
+  <footer class="global">
+    <span class="nav-prev"><a href="/scenarios/05-multi-pixel">← Previous: 05 multi-pixel</a></span>
+    <span class="nav-next">— last scenario</span>
+  </footer>
+
+  <script>
+    PixelStub.install('hashed-pii');
+    const cons = makeConsole(document.getElementById('console'));
+    PixelStub.onCall(cons.log);
+
+    ttq.load('PIXEL_DEMO_PII');
+    ttq.page();
+
+    document.getElementById('b-fire').addEventListener('click', async () => {
+      const email = document.getElementById('email-in').value;
+      const phone = document.getElementById('phone-in').value;
+      const total = parseFloat(document.getElementById('total-in').value);
+
+      const normalizedEmail = email.trim().toLowerCase();
+      const normalizedPhone = phone.replace(/\D/g, '');
+      const emailHash = await sha256Hex(normalizedEmail);
+      const phoneHash = await sha256Hex(normalizedPhone);
+
+      cons.log({ kind: 'info', message: `email INPUT:      "${email}"` });
+      cons.log({ kind: 'info', message: `email NORMALIZED: "${normalizedEmail}"` });
+      cons.log({ kind: 'info', message: `email HASH:       ${emailHash}` });
+      cons.log({ kind: 'info', message: `phone INPUT:      "${phone}"` });
+      cons.log({ kind: 'info', message: `phone NORMALIZED: "${normalizedPhone}"` });
+      cons.log({ kind: 'info', message: `phone HASH:       ${phoneHash}` });
+
+      ttq.identify({ email: emailHash, phone_number: phoneHash });
+      ttq.track('CompletePayment', {
+        value: total,
+        currency: 'BRL',
+        contents: [{ content_id: 'antifouling-1l', content_type: 'product' }],
+        event_id: 'shopify_order_' + (1040 + Math.floor(Math.random() * 100)),
+      });
+    });
+
+    document.getElementById('b-clear').addEventListener('click', cons.clear);
+  </script>
+</body>
+</html>

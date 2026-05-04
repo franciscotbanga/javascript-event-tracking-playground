@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>03. SPA routing · pixel playground</title>
+  <link rel="stylesheet" href="/shared.css" />
+  <script src="/shared.js"></script>
+  <style>
+    .fake-spa {
+      border: 2px dashed var(--border-strong);
+      padding: 14px;
+      margin: 8px 0 16px 0;
+    }
+    .fake-spa .url {
+      font-family: ui-monospace, monospace;
+      font-size: 12px;
+      color: var(--text-muted);
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 10px;
+    }
+    .fake-spa .links a {
+      display: inline-block;
+      margin-right: 12px;
+      padding: 4px 10px;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      text-decoration: none;
+      color: var(--text);
+      font-size: 12px;
+    }
+    .fake-spa .links a:hover { border-color: var(--accent); color: var(--accent); }
+    .fake-spa .page {
+      background: var(--surface);
+      padding: 14px;
+      margin-top: 10px;
+      min-height: 90px;
+      font-size: 13px;
+    }
+    .toggle {
+      display: flex; align-items: center; gap: 8px;
+      margin-bottom: 8px; font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+  <header class="global">
+    <span class="name">
+      <span class="scenario-num">03</span>
+      <span>single-page app routing</span>
+    </span>
+    <span class="tag"><a href="/">← all scenarios</a></span>
+  </header>
+  <div class="title-bar">
+    <h1>SPA routing</h1>
+    <div class="subtitle">React, Vue, Next, Astro: when the user navigates between routes, the page does not actually reload. So <code>ttq.page()</code> only fires once per session — unless you explicitly call it on every route change.</div>
+  </div>
+
+  <main class="scenario">
+    <section class="col">
+      <h2>The fix (React Router example)</h2>
+      <pre class="code"><span class="c">// hooks/usePixelPageView.ts</span>
+<span class="k">import</span> { useLocation } <span class="k">from</span> <span class="s">'react-router-dom'</span>;
+<span class="k">import</span> { useEffect } <span class="k">from</span> <span class="s">'react'</span>;
+
+<span class="k">export function</span> usePixelPageView() {
+  <span class="k">const</span> location = useLocation();
+  useEffect(() =&gt; {
+    <span class="k">if</span> (window.ttq) {
+      window.ttq.page();
+    }
+  }, [location.pathname]);
+}
+
+<span class="c">// In your top-level App component:</span>
+<span class="k">function</span> App() {
+  usePixelPageView();
+  <span class="k">return</span> &lt;Routes&gt;...&lt;/Routes&gt;;
+}</pre>
+
+      <h2>Equivalent for Next.js (App Router)</h2>
+      <pre class="code"><span class="c">// app/components/PixelPageView.tsx ('use client')</span>
+<span class="k">import</span> { usePathname } <span class="k">from</span> <span class="s">'next/navigation'</span>;
+<span class="k">import</span> { useEffect } <span class="k">from</span> <span class="s">'react'</span>;
+
+<span class="k">export default function</span> PixelPageView() {
+  <span class="k">const</span> pathname = usePathname();
+  useEffect(() =&gt; { window.ttq?.page(); }, [pathname]);
+  <span class="k">return null</span>;
+}</pre>
+
+      <div class="note">
+        <span class="label">Common ticket:</span>
+        Advertiser swears they installed the pixel correctly but TikTok shows ~5%
+        of the PageViews they expect. Almost always it's an SPA without route-change
+        firing. Same fix works for Vue (router.afterEach) and Svelte (page store subscribe).
+      </div>
+    </section>
+
+    <section class="col">
+      <h2>Try it</h2>
+      <div class="toggle">
+        <label>
+          <input type="checkbox" id="route-fix-toggle" checked>
+          Fire <code>ttq.page()</code> on every route change (the fix)
+        </label>
+      </div>
+
+      <div class="fake-spa">
+        <div class="url" id="fake-url">https://loja-exemplo.com.br/</div>
+        <div class="links">
+          <a href="#" data-route="/" data-page="Home">/</a>
+          <a href="#" data-route="/products" data-page="Products listing">/products</a>
+          <a href="#" data-route="/products/antifouling" data-page="Antifouling Paint 1L">/products/antifouling</a>
+          <a href="#" data-route="/cart" data-page="Cart">/cart</a>
+          <a href="#" data-route="/checkout" data-page="Checkout">/checkout</a>
+        </div>
+        <div class="page" id="fake-page">Click a link above to navigate.</div>
+      </div>
+
+      <button class="fire secondary" id="b-clear">Clear console</button>
+
+      <h2 style="margin-top:18px">Console</h2>
+      <div id="console"></div>
+    </section>
+  </main>
+
+  <footer class="global">
+    <span class="nav-prev"><a href="/scenarios/02-gtm">← Previous: 02 GTM</a></span>
+    <span class="nav-next"><a href="/scenarios/04-consent">Next: 04 LGPD consent →</a></span>
+  </footer>
+
+  <script>
+    PixelStub.install('spa');
+    const cons = makeConsole(document.getElementById('console'));
+    PixelStub.onCall(cons.log);
+
+    // Initial pixel load (would be in <head>)
+    ttq.load('PIXEL_DEMO_SPA');
+    ttq.page();
+
+    const $url = document.getElementById('fake-url');
+    const $page = document.getElementById('fake-page');
+    const $toggle = document.getElementById('route-fix-toggle');
+
+    document.querySelectorAll('.fake-spa a').forEach((a) => {
+      a.addEventListener('click', (e) => {
+        e.preventDefault();
+        const route = a.dataset.route;
+        const pageName = a.dataset.page;
+        $url.textContent = 'https://loja-exemplo.com.br' + route;
+        $page.textContent = `[ ${pageName} ]`;
+
+        if ($toggle.checked) {
+          ttq.page();   // The fix: fire pageview on every route change
+        } else {
+          cons.log({
+            kind: 'warn',
+            message: `Route changed to ${route} but ttq.page() was NOT called → TikTok will see only the initial PageView`,
+          });
+        }
+      });
+    });
+
+    document.getElementById('b-clear').addEventListener('click', cons.clear);
+  </script>
+</body>
+</html>

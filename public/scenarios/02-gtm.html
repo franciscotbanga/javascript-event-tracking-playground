@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>02. GTM install · pixel playground</title>
+  <link rel="stylesheet" href="/shared.css" />
+  <script src="/shared.js"></script>
+</head>
+<body>
+  <header class="global">
+    <span class="name">
+      <span class="scenario-num">02</span>
+      <span>google tag manager install</span>
+    </span>
+    <span class="tag"><a href="/">← all scenarios</a></span>
+  </header>
+  <div class="title-bar">
+    <h1>Pixel via Google Tag Manager</h1>
+    <div class="subtitle">Most agencies and bigger advertisers route every tag through GTM. The pixel ID and event triggers live in GTM's UI; your site code only fires events into the dataLayer.</div>
+  </div>
+
+  <main class="scenario">
+    <section class="col">
+      <h2>What goes on the page (your code)</h2>
+      <pre class="code"><span class="c">&lt;!-- 1. Standard GTM container in &lt;head&gt; --&gt;</span>
+&lt;script&gt;(<span class="k">function</span>(w,d,s,l,i){...})(window,document,<span class="s">'script'</span>,<span class="s">'dataLayer'</span>,<span class="s">'GTM-XXXXXX'</span>);&lt;/script&gt;
+
+<span class="c">&lt;!-- 2. Push events into dataLayer when something happens --&gt;</span>
+&lt;script&gt;
+window.dataLayer = window.dataLayer || [];
+
+<span class="c">// On the order confirmation page:</span>
+window.dataLayer.push({
+  event: <span class="s">'purchase'</span>,
+  ecommerce: {
+    transaction_id: <span class="s">'1042'</span>,
+    value: <span class="s">179.80</span>,
+    currency: <span class="s">'BRL'</span>,
+    items: [{ item_id: <span class="s">'antifouling-1l'</span>, quantity: <span class="s">2</span> }]
+  }
+});
+&lt;/script&gt;</pre>
+
+      <h2>What goes in GTM (configured by you in the GTM UI)</h2>
+      <pre class="code"><span class="c">// Tag: TikTok Pixel - Base
+//   Type: Custom HTML
+//   Trigger: All Pages
+// Inserts the ttq loader and fires ttq.load() + ttq.page()
+</span>
+
+<span class="c">// Tag: TikTok Pixel - Purchase
+//   Type: Custom HTML
+//   Trigger: Custom Event = 'purchase' (from dataLayer)
+//   Body:</span>
+&lt;script&gt;
+ttq.track(<span class="s">'CompletePayment'</span>, {
+  contents: [{
+    content_id: {{ Ecommerce - First Item ID }},
+    content_type: <span class="s">'product'</span>
+  }],
+  value: {{ Ecommerce - Value }},
+  currency: {{ Ecommerce - Currency }},
+  event_id: {{ Ecommerce - Transaction ID }}
+});
+&lt;/script&gt;</pre>
+
+      <div class="note">
+        <span class="label">Common ticket:</span>
+        Advertiser pushes to dataLayer but the GTM trigger is misconfigured — usually
+        the trigger fires on Page View instead of the Custom Event. Result: pixel fires
+        on every page reload of the thank-you page, not just on the actual purchase.
+        Fix: set the trigger type to <strong>Custom Event</strong> with
+        <strong>Event name = purchase</strong>, not Page View.
+      </div>
+    </section>
+
+    <section class="col">
+      <h2>Try it</h2>
+      <p style="margin-top:0; font-size: 12.5px; color: var(--text-muted);">
+        Click "Push to dataLayer" to simulate your site code firing. The stub then
+        runs as if a GTM trigger picked it up and called <code>ttq.track()</code>.
+      </p>
+      <div>
+        <button class="fire" id="b-push">Push purchase to dataLayer</button>
+        <button class="fire" id="b-bad-trigger">Wrong trigger (PageView)</button>
+        <button class="fire secondary" id="b-clear">Clear console</button>
+      </div>
+      <h2 style="margin-top:18px">Console</h2>
+      <div id="console"></div>
+    </section>
+  </main>
+
+  <footer class="global">
+    <span class="nav-prev"><a href="/scenarios/01-vanilla">← Previous: 01 vanilla</a></span>
+    <span class="nav-next"><a href="/scenarios/03-spa">Next: 03 SPA routing →</a></span>
+  </footer>
+
+  <script>
+    PixelStub.install('via-gtm');
+    const cons = makeConsole(document.getElementById('console'));
+    PixelStub.onCall(cons.log);
+
+    // GTM container would auto-fire these on page load:
+    ttq.load('PIXEL_DEMO_GTM');
+    ttq.page();
+
+    // Simulate the GTM trigger: when dataLayer pushes 'purchase', GTM tag fires ttq.track
+    window.dataLayer = window.dataLayer || [];
+    function gtmTrigger(eventName, data) {
+      cons.log({ kind: 'info', message: `dataLayer push: event="${eventName}"  data=${JSON.stringify(data.ecommerce || data)}` });
+      // GTM tag-side: extract from dataLayer and call ttq.track
+      ttq.track('CompletePayment', {
+        contents: data.ecommerce.items.map((i) => ({ content_id: i.item_id, content_type: 'product', quantity: i.quantity })),
+        value: data.ecommerce.value,
+        currency: data.ecommerce.currency,
+        event_id: 'shopify_order_' + data.ecommerce.transaction_id,
+      });
+    }
+
+    document.getElementById('b-push').addEventListener('click', () => {
+      gtmTrigger('purchase', {
+        ecommerce: {
+          transaction_id: 1042,
+          value: 179.80,
+          currency: 'BRL',
+          items: [{ item_id: 'antifouling-paint-1l', quantity: 2 }],
+        },
+      });
+    });
+
+    document.getElementById('b-bad-trigger').addEventListener('click', () => {
+      cons.log({ kind: 'warn', message: 'Misconfigured GTM trigger: tag set to All Pages instead of Custom Event' });
+      // Fires once for the dataLayer push AND a second time on the Page View trigger
+      ttq.track('CompletePayment', { value: 179.80, currency: 'BRL', event_id: 'order_1042' });
+      ttq.track('CompletePayment', { value: 179.80, currency: 'BRL', event_id: 'order_1042' });
+      cons.log({ kind: 'err', message: 'Same event_id sent twice → TikTok will dedupe (good) but other ad platforms will not — double-counted there' });
+    });
+
+    document.getElementById('b-clear').addEventListener('click', cons.clear);
+  </script>
+</body>
+</html>
